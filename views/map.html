@@ -5,7 +5,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live Map</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
     <style>
         * {
             margin: 0;
@@ -20,37 +19,82 @@
             height: 100vh;
             background: #000;
             color: aliceblue;
+            position: relative;
         }
 
         h4 {
             padding: .5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            min-height: 48px;
+        }
 
+        #last-update {
+            color: #b9c4d0;
+            font-size: 14px;
+            font-weight: normal;
         }
 
         #map {
             height: 100%;
             width: 100%;
+            border: 0;
+        }
+
+        #open-google-maps {
+            display: none;
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            z-index: 10;
+            padding: 10px 12px;
+            background: #fff;
+            color: #1967d2;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: bold;
+            text-align: center;
         }
     </style>
 </head>
 
 <body>
-    <h4>ID: <span id="display-id"></span></h4>
-    <div id="map"></div>
+    <h4>
+        <span>ID: <span id="display-id"></span></span>
+        <span id="last-update" role="status" aria-live="polite">Waiting for update</span>
+    </h4>
+    <iframe
+        id="map"
+        title="Google Map showing the target location"
+        loading="eager"
+        referrerpolicy="no-referrer-when-downgrade"
+        allowfullscreen
+    ></iframe>
+    <a id="open-google-maps" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
 
 
     <script src="https://cdn.jsdelivr.net/npm/socket.io@4.8.1/client-dist/socket.io.min.js"></script>
-    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
     <script>
         const displayId = document.querySelector("#display-id")
+        const lastUpdate = document.querySelector("#last-update")
+        const map = document.querySelector("#map")
+        const openGoogleMaps = document.querySelector("#open-google-maps")
         const id = new URLSearchParams(location.search).get("id")
         const latLng = JSON.parse(`{{ data }}`)
-        const map = L.map('map').setView(latLng, 12)
-        const marker = L.marker(latLng).addTo(map)
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-        }).addTo(map)
+        function updateMap(lat, lng) {
+            const latitude = Number(lat)
+            const longitude = Number(lng)
+
+            if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return
+
+            map.src = `https://www.google.com/maps?q=${latitude},${longitude}&z=16&output=embed`
+            openGoogleMaps.href = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`
+            openGoogleMaps.style.display = "block"
+        }
+
+        updateMap(latLng[0], latLng[1])
 
         const socket = io("", {
             secure: true,
@@ -58,16 +102,16 @@
             transports: ['websocket']
         })
 
-        displayId.innerHTML = id
+        displayId.textContent = id
         // on update
         socket.on("map-data", data => {
             if (data.id == id) {
-                displayId.innerHTML = `${id} - updating`
-                marker.setLatLng([data.lat, data.lng])
-                map.setView([data.lat, data.lng])
+                displayId.textContent = `${id} - updating`
+                updateMap(data.lat, data.lng)
+                lastUpdate.textContent = `Updated ${new Date().toLocaleTimeString()}`
 
                 setTimeout(() => {
-                    displayId.innerHTML = id
+                    displayId.textContent = id
                 }, 2500)
             }
         })

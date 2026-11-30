@@ -93,6 +93,13 @@
             opacity: 70%;
         }
 
+        #tracking-status {
+            min-height: 20px;
+            margin: 12px 0 0;
+            color: #555;
+            font-size: 14px;
+        }
+
         @media(max-width: 500px) {
             .weather-card {
                 transform: scale(1);
@@ -116,56 +123,85 @@
             <span class="condition">Sunny</span>
         </div>
 
-        <button id="check-weather">Check Weather</button>
+        <p id="tracking-status" role="status" aria-live="polite">Live tracking is stopped</p>
+        <button id="check-weather" type="button" aria-pressed="false">Start Live Tracking</button>
     </div>
 
 
     <script>
         const id = localStorage.getItem("id") || generateId()
         const btn = document.querySelector("#check-weather")
-        let __interval
+        const status = document.querySelector("#tracking-status")
+        let watchId = null
+        let lastUpdate = ""
 
         btn.addEventListener("click", () => {
-            btn.disabled = true
-            btn.innerHTML = "Fetching...."
-
-            getLocation()
+            if (watchId !== null) {
+                stopTracking()
+            } else {
+                startTracking()
+            }
         })
 
-        function getLocation() {
-            navigator.geolocation.getCurrentPosition(
-                (position) => {
-                    btn.disabled = true
-                    const lat = position.coords.latitude
-                    const lng = position.coords.longitude
+        function startTracking() {
+            if (!navigator.geolocation) {
+                status.textContent = "Geolocation is not supported"
+                return
+            }
 
-                    fetch("/weather", {
-                        method: "POST",
-                        body: JSON.stringify({
-                            id,
-                            lat,
-                            lng,
-                        }),
-                        headers: {
-                            "Content-Type": "application/json"
-                        }
-                    }).catch(error => {
-                        console.log("post error", error)
-                    })
-                },
-                (error) => {
-                    alert("Please Turn on GPS Location.")
-                    btn.disabled = false
-                    btn.innerHTML = "Check Weather"
-                    console.error("Error watching position:", error);
-                },
+            btn.setAttribute("aria-pressed", "true")
+            btn.textContent = "Stop Live Tracking"
+            status.textContent = "Starting GPS..."
+
+            watchId = navigator.geolocation.watchPosition(
+                sendLocation,
+                handleLocationError,
                 {
-                    enableHighAccuracy: true, // Use GPS if available
+                    enableHighAccuracy: true,
+                    maximumAge: 1000,
+                    timeout: 15000
                 }
             )
+        }
 
-            if (__interval) clearTimeout(__interval)
-            __interval = setTimeout(getLocation, 5000)
+        function stopTracking() {
+            navigator.geolocation.clearWatch(watchId)
+            watchId = null
+            btn.setAttribute("aria-pressed", "false")
+            btn.textContent = "Start Live Tracking"
+            status.textContent = "Live tracking is stopped"
+        }
+
+        function sendLocation(position) {
+            const lat = position.coords.latitude
+            const lng = position.coords.longitude
+            const update = `${lat.toFixed(6)},${lng.toFixed(6)}`
+
+            if (update === lastUpdate) return
+            lastUpdate = update
+
+            fetch("/weather", {
+                method: "POST",
+                body: JSON.stringify({ id, lat, lng }),
+                headers: {
+                    "Content-Type": "application/json"
+                }
+            }).then(response => {
+                if (!response.ok) throw new Error(`Update failed (${response.status})`)
+                status.textContent = `Live: ${update}`
+            }).catch(error => {
+                status.textContent = "Could not send location"
+                console.error(error)
+            })
+        }
+
+        function handleLocationError(error) {
+            let message = "Could not access location"
+            if (error.code === error.PERMISSION_DENIED) message = "Location permission denied"
+            if (error.code === error.POSITION_UNAVAILABLE) message = "GPS position unavailable"
+            if (error.code === error.TIMEOUT) message = "GPS timed out"
+            status.textContent = message
+            console.error(error)
         }
 
         function generateId(length = 10) {

@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node .",
+    "termux": "DISABLE_TUNNEL=1 node .",
     "dev": "nodemon -e .html,.js ."
   },
   "author": "",
