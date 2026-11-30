@@ -1,6 +1,7 @@
 # Live Location Tracker
 
 Tracks live GPS coordinates and displays them on a real-time map.
+Location sharing starts only after the device user presses the tracking button and grants browser permission. Do not track anyone without their informed consent.
 
 ## Prerequisites
 
@@ -60,6 +61,29 @@ npm start
 
 The server listens on all network interfaces. Open `http://localhost:6589/login`.
 
+CLI flags can override the port and remote provider settings:
+
+```powershell
+npm start -- --help
+npm start -- --version
+npm start -- --check-config
+npm start -- --setup
+npm start -- --port 7000 --provider none
+npm start -- --providers cloudflared,ngrok
+```
+
+| Option | Description |
+|---|---|
+| `--help`, `-h` | Show available commands and providers |
+| `--version` | Print the app version |
+| `--check-config` | Check required settings and show the effective port/providers; does not start the app or test connectivity |
+| `--setup` | Prompt for credentials, port, and providers, then start for this run only |
+| `--port <port>` | Override the listening port |
+| `--provider <name>` | Select one remote provider |
+| `--providers <list>` | Select multiple comma-separated providers |
+
+`--setup` requires an interactive terminal. Its password is masked, and answers are not saved. Provider secrets such as `NGROK_AUTHTOKEN` must already be available in the environment. Use either `--provider` or `--providers`, not both. CLI options take precedence over environment variables; otherwise `REMOTE_PROVIDERS` takes precedence over `REMOTE_PROVIDER`. Set credentials with `APP_USERNAME` and `APP_PASSWORD`, not command-line arguments.
+
 ### Termux
 
 Install dependencies and run without the Cloudflare tunnel:
@@ -73,7 +97,7 @@ npm install
 npm run termux
 ```
 
-Use the `LAN` address printed in the terminal from a browser on the same Wi-Fi network.
+Use the `LAN` address printed in the terminal to open the dashboard from a browser on the same Wi-Fi network. Browser geolocation generally requires a secure context: `localhost` works over HTTP, but a LAN URL such as `http://192.168.x.x` may not. To share location from another device, use an HTTPS tunnel or configure HTTPS locally.
 
 ## Remote Access Providers
 
@@ -96,7 +120,7 @@ $env:NGROK_AUTHTOKEN="your-ngrok-token"
 npm start
 ```
 
-Each configured provider starts independently. Its public URL appears in the dashboard when ready; a provider that fails does not stop the others. `REMOTE_PROVIDERS` takes precedence over `REMOTE_PROVIDER`. If it is unset, the existing single-provider setting and default behavior are unchanged.
+Each configured provider starts independently. Its public URL appears in the dashboard when ready; a provider that fails does not stop the others. If `REMOTE_PROVIDERS` is unset, the app uses `REMOTE_PROVIDER`; if both are unset, Cloudflare Tunnel is the default unless tunneling is disabled.
 
 Examples (PowerShell):
 
@@ -148,7 +172,7 @@ Remote tunnels expose the app to the internet. Use strong login credentials and 
 
 The authenticated dashboard lists the local, LAN, and each active public-tunnel tracking URL, each with its own copy button. It also supports searching and sorting targets by name or latest report, opening or copying each target's map link, and removing targets. Removed targets are blocked from reporting again while the server is running; an active sharing device receives a new target ID on its next report.
 
-The dashboard shows time since each device's last report and can export target IDs, precise coordinates, and timestamps as CSV. Exported location data is sensitive; store and share it carefully. A light/dark theme preference is saved in the current browser.
+The dashboard shows time since each device's last report and can export target IDs, precise coordinates, and timestamps as CSV. Exported location data is sensitive; store and share it carefully. A light/dark theme preference is saved in the current browser. Targets, locations, and trails are held in memory and cleared when the server restarts; a device still sharing may reappear after its next report.
 
 The live map includes follow/pause and recenter controls, coordinate and map-link copying, street/satellite layers, and a dashboard link. Its trail keeps the latest 500 distinct location changes in memory and is cleared when the server restarts.
 
