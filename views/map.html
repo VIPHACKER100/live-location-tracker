@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
     <style>
         * {
             margin: 0;
@@ -17,6 +18,7 @@
             display: flex;
             flex-direction: column;
             height: 100vh;
+            height: 100dvh;
             background: #000;
             color: aliceblue;
             position: relative;
@@ -37,9 +39,9 @@
         }
 
         #map {
-            height: 100%;
+            flex: 1;
             width: 100%;
-            border: 0;
+            min-height: 0;
         }
 
         #open-google-maps {
@@ -62,39 +64,34 @@
 <body>
     <h4>
         <span>ID: <span id="display-id"></span></span>
-        <span id="last-update" role="status" aria-live="polite">Waiting for update</span>
+        <span id="last-update" role="status" aria-live="polite" aria-atomic="true">Connecting...</span>
     </h4>
-    <iframe
-        id="map"
-        title="Google Map showing the target location"
-        loading="eager"
-        referrerpolicy="no-referrer-when-downgrade"
-        allowfullscreen
-    ></iframe>
+    <div id="map" role="region" aria-label="Live location map"></div>
     <a id="open-google-maps" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
 
 
     <script src="https://cdn.jsdelivr.net/npm/socket.io@4.8.1/client-dist/socket.io.min.js"></script>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
     <script>
         const displayId = document.querySelector("#display-id")
         const lastUpdate = document.querySelector("#last-update")
-        const map = document.querySelector("#map")
         const openGoogleMaps = document.querySelector("#open-google-maps")
         const id = new URLSearchParams(location.search).get("id")
         const latLng = JSON.parse(`{{ data }}`)
+        const map = L.map("map").setView(latLng, 16)
+        const marker = L.marker(latLng).addTo(map)
 
-        function updateMap(lat, lng) {
-            const latitude = Number(lat)
-            const longitude = Number(lng)
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map)
 
-            if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return
-
-            map.src = `https://www.google.com/maps?q=${latitude},${longitude}&z=16&output=embed`
-            openGoogleMaps.href = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`
+        function updateGoogleMapsLink(lat, lng) {
+            openGoogleMaps.href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
             openGoogleMaps.style.display = "block"
         }
 
-        updateMap(latLng[0], latLng[1])
+        updateGoogleMapsLink(latLng[0], latLng[1])
 
         const socket = io("", {
             secure: true,
@@ -103,16 +100,26 @@
         })
 
         displayId.textContent = id
-        // on update
-        socket.on("map-data", data => {
-            if (data.id == id) {
-                displayId.textContent = `${id} - updating`
-                updateMap(data.lat, data.lng)
-                lastUpdate.textContent = `Updated ${new Date().toLocaleTimeString()}`
+        socket.on("connect", () => {
+            lastUpdate.textContent = "Connected · waiting for location"
+        })
 
-                setTimeout(() => {
-                    displayId.textContent = id
-                }, 2500)
+        socket.on("disconnect", () => {
+            lastUpdate.textContent = "Connection lost · reconnecting"
+        })
+
+        socket.on("map-data", data => {
+            if (data.id === id) {
+                const latitude = Number(data.lat)
+                const longitude = Number(data.lng)
+
+                if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return
+
+                const location = [latitude, longitude]
+                marker.setLatLng(location)
+                map.panTo(location, { animate: true })
+                updateGoogleMapsLink(latitude, longitude)
+                lastUpdate.textContent = `Updated ${new Date().toLocaleTimeString()}`
             }
         })
     </script>
