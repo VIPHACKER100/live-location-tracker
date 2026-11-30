@@ -75,6 +75,83 @@ npm run termux
 
 Use the `LAN` address printed in the terminal from a browser on the same Wi-Fi network.
 
+## Remote Access Providers
+
+Cloudflare Tunnel is the default. Choose one provider with `REMOTE_PROVIDER`, or start multiple providers with a comma-separated `REMOTE_PROVIDERS` list:
+
+| Provider | Setup |
+|---|---|
+| `cloudflared` | Default; no extra configuration |
+| `ngrok` | Set `NGROK_AUTHTOKEN` |
+| `localtunnel` | No token required |
+| `tailscale` | Requires Tailscale installed, signed in, and Funnel enabled |
+| `custom` | Set `REMOTE_URL` to an HTTPS URL from a tunnel you start separately |
+| `none` | Do not start a remote tunnel; use local/LAN access |
+
+For example, to expose the app through Cloudflare Tunnel and ngrok at the same time:
+
+```powershell
+$env:REMOTE_PROVIDERS="cloudflared,ngrok"
+$env:NGROK_AUTHTOKEN="your-ngrok-token"
+npm start
+```
+
+Each configured provider starts independently. Its public URL appears in the dashboard when ready; a provider that fails does not stop the others. `REMOTE_PROVIDERS` takes precedence over `REMOTE_PROVIDER`. If it is unset, the existing single-provider setting and default behavior are unchanged.
+
+Examples (PowerShell):
+
+```powershell
+$env:REMOTE_PROVIDER="ngrok"
+$env:NGROK_AUTHTOKEN="your-ngrok-token"
+npm start
+```
+
+```powershell
+$env:REMOTE_PROVIDER="localtunnel"
+npm start
+```
+
+For Termux or another Bash shell:
+
+```bash
+export REMOTE_PROVIDER="localtunnel"
+npm run termux
+```
+
+For Tailscale, the app configures Funnel on HTTPS port 443 and turns it off when the app exits:
+
+```powershell
+$env:REMOTE_PROVIDER="tailscale"
+npm start
+```
+
+For a custom tunnel, start your tunnel separately, then provide its public HTTPS URL:
+
+```powershell
+$env:REMOTE_PROVIDER="custom"
+$env:REMOTE_URL="https://your-public-host.example"
+npm start
+```
+
+`REMOTE_PROVIDER` overrides `DISABLE_TUNNEL`. `npm run termux` disables tunneling unless a provider is explicitly selected.
+Remote tunnels expose the app to the internet. Use strong login credentials and keep provider tokens out of source control.
+
+## Fraud and Scam Safety
+
+- Never share passwords, one-time codes, payment PINs, or recovery codes with callers or people who contact you unexpectedly.
+- Verify payment, account, and support requests through an official website or phone number you find independently. Avoid unexpected links, QR codes, and app downloads.
+- Do not grant location access or remote-device access to someone you do not trust. This tracker does not verify a person's identity, and reported locations can be inaccurate or spoofed.
+- Treat public tracking URLs as sensitive: share them only with trusted people and only with the tracked device owner's informed consent. Stop the app or set `REMOTE_PROVIDER=none` when public access is not needed.
+- If you suspect fraud, contact your bank or payment provider through its official channel, preserve messages and transaction details, and report it to the relevant local authorities.
+
+## Dashboard
+
+The authenticated dashboard lists the local, LAN, and each active public-tunnel tracking URL, each with its own copy button. It also supports searching and sorting targets by name or latest report, opening or copying each target's map link, and removing targets. Removed targets are blocked from reporting again while the server is running; an active sharing device receives a new target ID on its next report.
+
+The dashboard shows time since each device's last report and can export target IDs, precise coordinates, and timestamps as CSV. Exported location data is sensitive; store and share it carefully. A light/dark theme preference is saved in the current browser.
+
+The live map includes follow/pause and recenter controls, coordinate and map-link copying, street/satellite layers, and a dashboard link. Its trail keeps the latest 500 distinct location changes in memory and is cleared when the server restarts.
+
 ## Environment Variables
 
 | Variable | Required | Description |
@@ -83,7 +160,12 @@ Use the `LAN` address printed in the terminal from a browser on the same Wi-Fi n
 | `APP_PASSWORD` | Yes | Login password |
 | `APP_TOKEN` | No | Persistent authentication token; a random token is generated when omitted |
 | `PORT` | No | HTTP port; defaults to `6589` |
-| `DISABLE_TUNNEL` | No | Set to `1` to disable Cloudflare tunneling |
+| `REMOTE_PROVIDER` | No | `cloudflared` (default), `ngrok`, `localtunnel`, `tailscale`, `custom`, or `none` |
+| `REMOTE_PROVIDERS` | No | Comma-separated list of providers to start together; takes precedence over `REMOTE_PROVIDER` |
+| `REMOTE_URL` | For `custom` | Public HTTPS URL of an externally started tunnel |
+| `NGROK_AUTHTOKEN` | For `ngrok` | ngrok account authentication token |
+| `TAILSCALE_BIN` | No | Tailscale CLI executable path; defaults to `tailscale` |
+| `DISABLE_TUNNEL` | No | Set to `1` to default to local/LAN only (unless a provider setting is set) |
 
 Example:
 
