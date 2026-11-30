@@ -14,7 +14,7 @@ Location sharing starts only after the device user presses the tracking button a
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/madhanmaaz/live-location-tracker.git
+git clone https://github.com/VIPHACKER100/live-location-tracker.git
 cd live-location-tracker
 ```
 
@@ -91,7 +91,7 @@ Install dependencies and run without the Cloudflare tunnel:
 ```bash
 pkg update
 pkg install nodejs git
-git clone https://github.com/madhanmaaz/live-location-tracker.git
+git clone https://github.com/VIPHACKER100/live-location-tracker.git
 cd live-location-tracker
 npm install
 npm run termux
