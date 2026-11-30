@@ -4,6 +4,9 @@ const config = require("./config")
 const crypto = require("crypto")
 
 const TARGETS = Object.create(null)
+const TARGET_HISTORY = Object.create(null)
+const REMOVED_TARGETS = new Set()
+const HISTORY_LIMIT = 500
 
 function safeEqual(left, right) {
     if (typeof left !== "string" || typeof right !== "string") return false
@@ -36,9 +39,40 @@ function validId(id) {
     return typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)
 }
 
+IO.on("connection", socket => {
+    socket.on("get-tracking-urls", acknowledge => {
+        if (typeof acknowledge !== "function") return
+        acknowledge(global.trackingURLs || {})
+    })
+
+    socket.on("get-targets", acknowledge => {
+        if (typeof acknowledge !== "function") return
+        acknowledge(Object.entries(TARGETS).map(([id, [lat, lng, updatedAt]]) => ({
+            id,
+            lat,
+            lng,
+            updatedAt
+        })))
+    })
+
+    socket.on("get-location", (id, acknowledge) => {
+        if (typeof acknowledge !== "function") return
+        if (!validId(id) || TARGETS[id] == null) return acknowledge(null)
+
+        const [lat, lng, updatedAt] = TARGETS[id]
+        acknowledge({
+            id,
+            lat,
+            lng,
+            updatedAt,
+            history: (TARGET_HISTORY[id] || []).map(point => ({ ...point }))
+        })
+    })
+})
+
 // login page 
 router.route("/login").get((req, res) => {
-    res.render("login")
+    res.render("login", { error: "" })
 }).post((req, res) => {
     const { username, password } = req.body
 
@@ -52,7 +86,7 @@ router.route("/login").get((req, res) => {
         return res.redirect("/")
     }
 
-    res.status(401).send("Invalid username or password")
+    res.status(401).render("login", { error: "Invalid username or password" })
 })
 
 router.route("/weather").get((req, res) => {
@@ -62,18 +96,32 @@ router.route("/weather").get((req, res) => {
     if (!validId(id) || !validCoordinates(lat, lng)) {
         return res.status(400).send("Invalid target ID or coordinates")
     }
+    if (REMOVED_TARGETS.has(id)) {
+        return res.status(410).send("This target was removed")
+    }
 
     const latitude = Number(lat)
     const longitude = Number(lng)
+    const updatedAt = Date.now()
+    const previous = TARGETS[id]
+    const positionChanged = previous == null
+        || previous[0] !== latitude
+        || previous[1] !== longitude
 
-    if (TARGETS[id] == null) {
+    if (positionChanged) {
+        const history = TARGET_HISTORY[id] || (TARGET_HISTORY[id] = [])
+        history.push({ lat: latitude, lng: longitude, updatedAt })
+        if (history.length > HISTORY_LIMIT) history.shift()
+    }
+
+    if (previous == null) {
         IO.emit("user-connected", id)
     }
 
-    TARGETS[id] = [latitude, longitude]
-    IO.emit("map-data", { id, lat: latitude, lng: longitude })
+    TARGETS[id] = [latitude, longitude, updatedAt]
+    IO.emit("map-data", { id, lat: latitude, lng: longitude, updatedAt, positionChanged })
     res.send("OK")
-    console.log(`> ${id} - ${TARGETS[id]}`)
+    if (positionChanged) console.log(`> ${id} - ${latitude},${longitude}`)
 })
 
 // token checking
@@ -89,8 +137,23 @@ router.use(function checkToken(req, res, next) {
 
 router.route("/").get((req, res) => {
     res.render("home", {
-        TARGETS
+        trackingURLs: global.trackingURLs || {},
+        TARGETS,
+        targetCount: Object.keys(TARGETS).length
     })
+})
+
+router.route("/targets/:id").delete((req, res) => {
+    const { id } = req.params
+    if (!validId(id) || TARGETS[id] == null) {
+        return res.status(404).send("Target not found")
+    }
+
+    delete TARGETS[id]
+    delete TARGET_HISTORY[id]
+    REMOVED_TARGETS.add(id)
+    IO.emit("target-removed", id)
+    res.sendStatus(204)
 })
 
 router.route("/map").get((req, res) => {
@@ -101,7 +164,8 @@ router.route("/map").get((req, res) => {
     }
 
     res.render("map", {
-        data: TARGETS[id]
+        data: TARGETS[id].slice(0, 2),
+        historyLimit: HISTORY_LIMIT
     })
 })
 

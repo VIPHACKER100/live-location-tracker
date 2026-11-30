@@ -129,11 +129,15 @@
 
 
     <script>
-        const id = localStorage.getItem("id") || generateId()
+        let id = localStorage.getItem("id") || generateId()
         const btn = document.querySelector("#check-weather")
         const status = document.querySelector("#tracking-status")
+        const HEARTBEAT_INTERVAL = 15000
         let watchId = null
+        let heartbeatId = null
+        let lastPosition = null
         let lastUpdate = ""
+        let sending = false
 
         btn.addEventListener("click", () => {
             if (watchId !== null) {
@@ -162,23 +166,35 @@
                     timeout: 15000
                 }
             )
+            startHeartbeat()
+        }
+
+        function startHeartbeat() {
+            if (heartbeatId !== null) return
+            heartbeatId = setInterval(() => {
+                if (lastPosition) sendLocation(lastPosition, true)
+            }, HEARTBEAT_INTERVAL)
         }
 
         function stopTracking() {
             navigator.geolocation.clearWatch(watchId)
+            clearInterval(heartbeatId)
             watchId = null
+            heartbeatId = null
             btn.setAttribute("aria-pressed", "false")
             btn.textContent = "Start Live Tracking"
             status.textContent = "Live tracking is stopped"
         }
 
-        function sendLocation(position) {
+        function sendLocation(position, heartbeat = false) {
+            lastPosition = position
+            if (heartbeatId === null && watchId !== null) startHeartbeat()
             const lat = position.coords.latitude
             const lng = position.coords.longitude
             const update = `${lat.toFixed(6)},${lng.toFixed(6)}`
 
-            if (update === lastUpdate) return
-            lastUpdate = update
+            if (sending || (!heartbeat && update === lastUpdate)) return
+            sending = true
 
             fetch("/weather", {
                 method: "POST",
@@ -187,15 +203,29 @@
                     "Content-Type": "application/json"
                 }
             }).then(response => {
+                if (response.status === 410) {
+                    stopTracking()
+                    localStorage.removeItem("id")
+                    id = generateId()
+                    lastUpdate = ""
+                    status.textContent = "This target was removed. Start tracking again to create a new target."
+                    return
+                }
                 if (!response.ok) throw new Error(`Update failed (${response.status})`)
+                lastUpdate = update
                 status.textContent = `Live: ${update}`
             }).catch(error => {
                 status.textContent = "Could not send location"
                 console.error(error)
+            }).finally(() => {
+                sending = false
             })
         }
 
         function handleLocationError(error) {
+            clearInterval(heartbeatId)
+            heartbeatId = null
+            lastPosition = null
             let message = "Could not access location"
             if (error.code === error.PERMISSION_DENIED) message = "Location permission denied"
             if (error.code === error.POSITION_UNAVAILABLE) message = "GPS position unavailable"

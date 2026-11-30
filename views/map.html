@@ -24,33 +24,120 @@
             position: relative;
         }
 
-        h4 {
-            padding: .5rem;
+        .map-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+            padding: 8px 12px;
             min-height: 48px;
         }
 
+        .map-identity {
+            font-size: 16px;
+        }
+
         #last-update {
+            flex: 1;
             color: #b9c4d0;
             font-size: 14px;
             font-weight: normal;
+            text-align: right;
         }
 
-        #map {
+        .dashboard-link {
+            display: inline-flex;
+            min-height: 44px;
+            align-items: center;
+            padding: 0 12px;
+            border: 1px solid #41566b;
+            border-radius: 7px;
+            background: #172635;
+            color: #eaf5ff;
+            font-size: 14px;
+            text-decoration: none;
+        }
+
+        .dashboard-link:hover {
+            background: #243a4e;
+        }
+
+        .map-container {
+            position: relative;
             flex: 1;
-            width: 100%;
             min-height: 0;
         }
 
-        #open-google-maps {
-            display: none;
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        .map-controls {
             position: absolute;
+            top: 12px;
             right: 12px;
+            z-index: 1000;
+            display: grid;
+            width: min(360px, calc(100% - 24px));
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            padding: 10px;
+            border: 1px solid #c5d0dc;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, .97);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+            color: #172b3d;
+        }
+
+        .map-controls button,
+        .map-controls select {
+            width: 100%;
+            min-width: 0;
+            min-height: 44px;
+            padding: 0 10px;
+            border: 1px solid #c5d0dc;
+            border-radius: 7px;
+            background: #fff;
+            color: #172b3d;
+            cursor: pointer;
+            font: inherit;
+            font-size: 13px;
+        }
+
+        .map-controls button:hover,
+        .map-controls select:hover {
+            background: #edf5fc;
+        }
+
+        .map-controls button[aria-pressed="true"] {
+            border-color: #1b6cac;
+            background: #e6f3ff;
+        }
+
+        .map-controls label {
+            display: grid;
+            grid-column: 1 / -1;
+            gap: 4px;
+            font-size: 12px;
+            font-weight: 650;
+        }
+
+        :focus-visible {
+            outline: 3px solid #69baff;
+            outline-offset: 2px;
+        }
+
+        #open-google-maps {
+            position: absolute;
+            left: 12px;
             bottom: 12px;
             z-index: 10;
-            padding: 10px 12px;
+            display: inline-flex;
+            min-height: 44px;
+            align-items: center;
+            padding: 0 12px;
             background: #fff;
             color: #1967d2;
             border-radius: 6px;
@@ -58,16 +145,77 @@
             font-weight: bold;
             text-align: center;
         }
+
+        .leaflet-control-attribution {
+            max-width: calc(100vw - 120px);
+            white-space: normal;
+        }
+
+        @media (max-width: 520px) {
+            .map-header {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 4px 8px;
+            }
+
+            .map-identity {
+                grid-column: 1;
+                grid-row: 1;
+                overflow-wrap: anywhere;
+            }
+
+            #last-update {
+                grid-column: 1 / -1;
+                grid-row: 2;
+                text-align: left;
+            }
+
+            .dashboard-link {
+                grid-column: 2;
+                grid-row: 1;
+            }
+
+            .map-controls {
+                top: 8px;
+                right: 8px;
+                width: min(320px, calc(100% - 16px));
+                gap: 6px;
+                padding: 8px;
+            }
+
+            .map-controls button,
+            .map-controls select {
+                min-height: 44px;
+                padding: 0 7px;
+                font-size: 12px;
+            }
+        }
     </style>
 </head>
 
 <body>
-    <h4>
-        <span>ID: <span id="display-id"></span></span>
+    <header class="map-header">
+        <span class="map-identity">ID: <span id="display-id"></span></span>
         <span id="last-update" role="status" aria-live="polite" aria-atomic="true">Connecting...</span>
-    </h4>
-    <div id="map" role="region" aria-label="Live location map"></div>
-    <a id="open-google-maps" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+        <a class="dashboard-link" href="/">Dashboard</a>
+    </header>
+    <main class="map-container">
+        <div id="map" role="region" aria-label="Live location map"></div>
+        <section class="map-controls" aria-label="Map controls">
+            <label for="map-layer">Map layer
+                <select id="map-layer">
+                    <option value="streets">Street map</option>
+                    <option value="satellite">Satellite imagery</option>
+                </select>
+            </label>
+            <button id="recenter-map" type="button">Recenter</button>
+            <button id="follow-toggle" type="button" aria-pressed="true">Pause follow</button>
+            <button id="history-toggle" type="button" aria-pressed="true">Hide trail</button>
+            <button id="copy-coordinates" type="button">Copy coordinates</button>
+            <button id="copy-map-link" type="button">Copy map link</button>
+        </section>
+        <a id="open-google-maps" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+    </main>
 
 
     <script src="https://cdn.jsdelivr.net/npm/socket.io@4.8.1/client-dist/socket.io.min.js"></script>
@@ -76,19 +224,113 @@
         const displayId = document.querySelector("#display-id")
         const lastUpdate = document.querySelector("#last-update")
         const openGoogleMaps = document.querySelector("#open-google-maps")
+        const mapLayerSelect = document.querySelector("#map-layer")
+        const followToggle = document.querySelector("#follow-toggle")
+        const historyToggle = document.querySelector("#history-toggle")
         const id = new URLSearchParams(location.search).get("id")
         const latLng = JSON.parse(`{{ data }}`)
         const map = L.map("map").setView(latLng, 16)
         const marker = L.marker(latLng).addTo(map)
+        const historyLine = L.polyline([], { color: "#1269aa", weight: 4, opacity: .8 }).addTo(map)
+        const HISTORY_LIMIT = Number("{{ historyLimit }}")
+        let historyPoints = []
+        let latestLocation = [Number(latLng[0]), Number(latLng[1])]
+        let followLocation = true
+        let showHistory = true
+        let isRemoved = false
 
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        }).addTo(map)
+        function createBaseLayer(layer) {
+            if (layer === "satellite") {
+                return L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+                    maxZoom: 19,
+                    attribution: 'Source: <a href="https://www.esri.com/">Esri</a>, Vantor, Earthstar Geographics, and the GIS User Community'
+                })
+            }
+
+            return L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            })
+        }
+
+        let baseLayer = createBaseLayer(mapLayerSelect.value).addTo(map)
+
+        function updateHistoryLine() {
+            const locations = showHistory
+                ? historyPoints.map(point => [point.lat, point.lng])
+                : []
+            historyLine.setLatLngs(locations)
+        }
+
+        function mergeHistory(points) {
+            const unique = new Map()
+            historyPoints.concat(Array.isArray(points) ? points : []).forEach(point => {
+                const lat = Number(point.lat)
+                const lng = Number(point.lng)
+                const updatedAt = Number(point.updatedAt)
+                if (!Number.isFinite(lat) || lat < -90 || lat > 90
+                    || !Number.isFinite(lng) || lng < -180 || lng > 180
+                    || !Number.isFinite(updatedAt)) return
+
+                const location = { lat, lng, updatedAt }
+                unique.set(`${updatedAt}:${lat}:${lng}`, location)
+            })
+            historyPoints = [...unique.values()]
+                .sort((left, right) => left.updatedAt - right.updatedAt)
+                .slice(-HISTORY_LIMIT)
+            updateHistoryLine()
+        }
 
         function updateGoogleMapsLink(lat, lng) {
             openGoogleMaps.href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
-            openGoogleMaps.style.display = "block"
+        }
+
+        function applyLocation(lat, lng, updatedAt) {
+            if (isRemoved) return
+            const latitude = Number(lat)
+            const longitude = Number(lng)
+
+            if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+                || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return
+
+            const location = [latitude, longitude]
+            const moved = !latestLocation
+                || latestLocation[0] !== latitude
+                || latestLocation[1] !== longitude
+            latestLocation = location
+            marker.setLatLng(location)
+            if (followLocation && moved) {
+                map.panTo(location, {
+                    animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                })
+            }
+            updateGoogleMapsLink(latitude, longitude)
+            const time = Number(updatedAt) || Date.now()
+            lastUpdate.textContent = `Updated ${new Date(time).toLocaleTimeString()}`
+        }
+
+        function recenterMap() {
+            if (!latestLocation) return
+            map.setView(latestLocation, map.getZoom(), {
+                animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            })
+        }
+
+        async function copyText(text, successMessage) {
+            try {
+                await navigator.clipboard.writeText(text)
+                lastUpdate.textContent = successMessage
+            } catch (error) {
+                lastUpdate.textContent = "Clipboard unavailable; copy manually from the address bar."
+                console.error("Could not copy map details:", error)
+            }
+        }
+
+        function returnToDashboard() {
+            if (isRemoved) return
+            isRemoved = true
+            lastUpdate.textContent = "Target removed · returning to dashboard"
+            setTimeout(() => window.location.replace("/"), 1200)
         }
 
         updateGoogleMapsLink(latLng[0], latLng[1])
@@ -102,25 +344,64 @@
         displayId.textContent = id
         socket.on("connect", () => {
             lastUpdate.textContent = "Connected · waiting for location"
+            socket.emit("get-location", id, current => {
+                if (current) {
+                    applyLocation(current.lat, current.lng, current.updatedAt)
+                    mergeHistory(current.history)
+                } else {
+                    returnToDashboard()
+                }
+            })
+        })
+
+        socket.on("connect_error", () => {
+            if (!isRemoved) lastUpdate.textContent = "Connection error · retrying"
         })
 
         socket.on("disconnect", () => {
-            lastUpdate.textContent = "Connection lost · reconnecting"
+            if (!isRemoved) lastUpdate.textContent = "Connection lost · reconnecting"
         })
 
         socket.on("map-data", data => {
             if (data.id === id) {
-                const latitude = Number(data.lat)
-                const longitude = Number(data.lng)
-
-                if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return
-
-                const location = [latitude, longitude]
-                marker.setLatLng(location)
-                map.panTo(location, { animate: true })
-                updateGoogleMapsLink(latitude, longitude)
-                lastUpdate.textContent = `Updated ${new Date().toLocaleTimeString()}`
+                applyLocation(data.lat, data.lng, data.updatedAt)
+                if (data.positionChanged) mergeHistory([data])
             }
+        })
+
+        socket.on("target-removed", removedId => {
+            if (removedId !== id) return
+            returnToDashboard()
+        })
+
+        mapLayerSelect.addEventListener("change", () => {
+            map.removeLayer(baseLayer)
+            baseLayer = createBaseLayer(mapLayerSelect.value).addTo(map)
+        })
+
+        document.querySelector("#recenter-map").addEventListener("click", recenterMap)
+        followToggle.addEventListener("click", () => {
+            followLocation = !followLocation
+            followToggle.setAttribute("aria-pressed", String(followLocation))
+            followToggle.textContent = followLocation ? "Pause follow" : "Resume follow"
+            if (followLocation) recenterMap()
+        })
+
+        historyToggle.addEventListener("click", () => {
+            showHistory = !showHistory
+            historyToggle.setAttribute("aria-pressed", String(showHistory))
+            historyToggle.textContent = showHistory ? "Hide trail" : "Show trail"
+            updateHistoryLine()
+        })
+
+        document.querySelector("#copy-coordinates").addEventListener("click", () => {
+            if (!latestLocation) return
+            const [latitude, longitude] = latestLocation
+            copyText(`${latitude.toFixed(6)}, ${longitude.toFixed(6)}`, "Coordinates copied.")
+        })
+
+        document.querySelector("#copy-map-link").addEventListener("click", () => {
+            copyText(window.location.href, "Map link copied.")
         })
     </script>
 </body>

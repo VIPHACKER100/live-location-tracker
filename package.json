@@ -11,10 +11,17 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@ngrok/ngrok": "^1.8.1",
     "cloudflared": "^0.5.3",
     "cookie-parser": "^1.4.7",
     "express": "^4.21.1",
+    "localtunnel": "^2.0.2",
     "socket.io": "^4.8.1",
     "tarkine": "^0.0.2"
+  },
+  "overrides": {
+    "localtunnel": {
+      "axios": "^1.21.1"
+    }
   }
 }
